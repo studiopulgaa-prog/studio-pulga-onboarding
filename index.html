@@ -279,7 +279,7 @@ const ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI
 const MAX_FILES=4;
 const MAX_MB=10;
 
-const SENHAS={'Construtora00':'Construtora','Planejados01':'Loja de Planejados','Construcao02':'Loja de Revestimento','Arq03':'Arquiteto(a)','Eng04':'Engenharia','Pedras05':'Pedras Naturais'};
+const SENHAS={'Construtora00':'Construtora','Planejados01':'Loja de Planejados','Construcao02':'Loja de Revestimento','Arq03':'Arquiteto(a)','Eng04':'Engenharia','Pedras05':'Pedras Naturais','Materiais06':'Materiais para Construção'};
 
 let nichoAtual='',respostas={},arquivos=[],anivCount=1;
 
@@ -341,7 +341,34 @@ const EXEMPLOS={
  p_objecoes:'Ex: "Já perdi venda quando o cliente comparou o valor do m² com o de uma marmoraria comum."',
  p_cliente_ideal:'Ex: "Quero projetos autorais de alto padrão. Quero parar de atender obras que só buscam preço."',
  p_concorrentes:'Ex: "Grandes importadores de SP, showrooms de pedras raras e marmorarias que também vendem chapas."',
- p_reputacao:'Ex: "Falam que sou cara. Quero que digam: é quem encontra a pedra que nenhum outro fornecedor acha."'
+ p_reputacao:'Ex: "Falam que sou cara. Quero que digam: é quem encontra a pedra que nenhum outro fornecedor acha."',
+ m_unidades:'Ex: "Unidade 1: Rua X, 100, Cidade, (13) 90000-0000. Unidade 2: Av. Y, 200, Cidade, (13) 91111-1111."',
+ m_fechada:'Ex: "A unidade do bairro X fechou em 2025 e ainda aparece no Google."',
+ m_horarios:'Ex: "Unidade 1: seg a sex, 8h às 17h. Unidade 2: seg a dom, 8h às 18h."',
+ m_novas:'Ex: "Queremos abrir uma terceira unidade em 2027 na cidade Z."',
+ m_reforma:'Ex: "Estamos pintando as prateleiras e trocando o piso. Previsão de término em 30 dias; queremos fazer um evento de reabertura."',
+ m_categorias:'Ex: "Cimento, argamassa, tintas, hidráulica, elétrica, revestimentos, ferragens, ferramentas, EPIs."',
+ m_nao_vende:'Ex: "O site ainda mostra a linha X, que paramos de vender."',
+ m_falta_site:'Ex: "Vendemos material de EPI e itens de decoração que não estão no site."',
+ m_campeoes:'Ex: "Argamassa e hidráulica são o que mais giram; revestimentos dão a melhor margem."',
+ m_marcas:'Ex: "Trabalhamos com as marcas A, B e C e temos parceria de divulgação com a marca D."',
+ m_mix_unidades:'Ex: "A unidade 1 é focada em obra; a unidade 2 tem itens de casa, utilidades e promoções."',
+ m_ticket:'Ex: "R$ 350 no balcão; R$ 8 mil em compras de obra."',
+ m_publico_unid:'Ex: "Na unidade 1 vendemos para instaladores e construtoras. Na unidade 2, para o consumidor final."',
+ m_clientes_ref:'Ex: "Construtora X, obra da rede Y, consórcio Z. Podemos citar o nome em posts."',
+ m_arquitetos:'Ex: "Arquitetos mandam o pedreiro comprar aqui. Queremos ter uma relação mais próxima e ser lembrados pelo nome."',
+ m_jornada:'Ex: "Indicação, passagem na rua e WhatsApp. O melhor canal é a indicação de instaladores."',
+ m_objecoes:'Ex: "Dizem que a loja grande é mais barata e que não abrimos no sábado."',
+ m_diferenciais:'Ex: "Estacionamento fácil, café, atendimento técnico e entrega organizada por região."',
+ m_consultoria:'Ex: "O dono é da área e indica o material certo para cada tipo de obra, evitando retrabalho."',
+ m_entrega:'Ex: "Entregamos no litoral sul às terças e no litoral norte às quintas."',
+ m_pagamento:'Ex: "Prazo para obras com cadastro, PIX, cartão em até 10x."',
+ m_orcamento:'Ex: "O cliente manda a lista pelo WhatsApp e devolvemos o orçamento em até 2 horas."',
+ m_concorrentes:'Ex: "Grandes redes de home center e lojas de bairro da região."',
+ m_vantagem:'Ex: "Conhecemos construção, atendemos com agilidade e entregamos onde as grandes lojas não chegam."',
+ m_reputacao:'Ex: "Dizem que somos baratos e rápidos. Queremos que digam: parceiros da obra."',
+ m_lancamento:'Ex: "Queremos um evento de reinauguração com sorteio e condições especiais para profissionais."',
+ m_expectativa:'Ex: "Mais profissionais no balcão, a unidade 2 conhecida na cidade e o Instagram ativo."'
 };
 
 // LOGIN
@@ -585,6 +612,51 @@ const NICHOS={
  {titulo:'Mercado & Reputação',campos:[
  {id:'p_concorrentes',label:'Quem você enxerga como referência e quem como concorrência? Inclua importadores, marmorarias e showrooms de pedra, no Brasil e fora.',tipo:'textarea'},
  {id:'p_reputacao',label:'O que um arquiteto ou cliente diz sobre você quando você não está na sala? E o que você gostaria que dissesse?',tipo:'textarea'}
+ ]}
+ ]},
+ 'Materiais06':{label:'Materiais para Construção',secoes:[
+ {titulo:'Unidades & Funcionamento',campos:[
+ {id:'m_unidades',label:'Quais unidades estão funcionando hoje? Informe endereço, telefone/WhatsApp e cidade de cada uma.',tipo:'textarea'},
+ {id:'m_fechada',label:'Alguma unidade que aparece no site, no Google ou nas redes já fechou? Qual? (queremos corrigir isso)',tipo:'textarea'},
+ {id:'m_horarios',label:'Qual o horário de funcionamento de cada unidade, incluindo sábado e domingo?',tipo:'textarea'},
+ {id:'m_novas',label:'Existe plano de abrir novas unidades? Onde e quando?',tipo:'textarea'},
+ {id:'m_reforma',label:'A loja está ou vai passar por reforma? O que está mudando e qual a previsão de término?',tipo:'textarea'}
+ ]},
+ {titulo:'Produtos & Mix',campos:[
+ {id:'m_categorias',label:'Quais categorias de produtos vocês vendem hoje?',tipo:'textarea'},
+ {id:'m_nao_vende',label:'Existe algo que aparece no site ou no catálogo que vocês não trabalham mais?',tipo:'textarea'},
+ {id:'m_falta_site',label:'E o que vocês vendem hoje e não aparece no site?',tipo:'textarea'},
+ {id:'m_campeoes',label:'Quais produtos ou categorias mais giram e quais dão a melhor margem?',tipo:'textarea'},
+ {id:'m_marcas',label:'Quais marcas e fornecedores são mais importantes para vocês? Há parcerias que queiram divulgar?',tipo:'textarea'},
+ {id:'m_mix_unidades',label:'O mix de produtos é o mesmo em todas as unidades? O que muda de uma para outra?',tipo:'textarea'},
+ {id:'m_ticket',label:'Qual o ticket médio de uma compra no balcão e de uma compra de obra?',tipo:'text'}
+ ]},
+ {titulo:'Público & Vendas',campos:[
+ {id:'m_publico_unid',label:'Quem compra em cada unidade? Descreva o perfil do cliente de cada loja.',tipo:'textarea'},
+ {id:'m_publico_foco',label:'Hoje, qual público vocês mais querem atrair?',tipo:'radio',opcoes:['Profissionais de obra (instaladores, construtoras, engenharia)','Arquitetos e designers que indicam fornecedores','Consumidor final','Todos, com ações diferentes para cada um']},
+ {id:'m_decisor',label:'Quem normalmente decide a compra no balcão?',tipo:'radio',opcoes:['O dono da obra / consumidor final','O instalador ou mestre de obras','O arquiteto ou engenheiro','Varia de obra para obra']},
+ {id:'m_clientes_ref',label:'Quais são os clientes ou obras de referência? Podemos citar o nome deles nas redes?',tipo:'textarea'},
+ {id:'m_arquitetos',label:'Como é a relação com arquitetos e engenheiros hoje? O que vocês gostariam de oferecer a eles?',tipo:'textarea'},
+ {id:'m_jornada',label:'Por quais canais os clientes chegam até vocês hoje? Qual traz os melhores clientes?',tipo:'textarea'},
+ {id:'m_objecoes',label:'Quais as principais objeções ou motivos pelos quais o cliente prefere comprar em outro lugar?',tipo:'textarea'}
+ ]},
+ {titulo:'Atendimento, Entrega & Diferenciais',campos:[
+ {id:'m_diferenciais',label:'Quais são os maiores diferenciais da loja? (estrutura, estacionamento, atendimento, entrega, café...)',tipo:'textarea'},
+ {id:'m_consultoria',label:'Como é o atendimento técnico? Vocês orientam o cliente sobre qual material usar em cada obra?',tipo:'textarea'},
+ {id:'m_entrega',label:'Como funciona a entrega? Quais regiões atendem e em quais dias?',tipo:'textarea'},
+ {id:'m_pagamento',label:'Quais condições de pagamento oferecem? Existe prazo ou crédito para obras e profissionais?',tipo:'textarea'},
+ {id:'m_orcamento',label:'Como funciona o orçamento e o pedido? (balcão, WhatsApp, lista de material...)',tipo:'textarea'}
+ ]},
+ {titulo:'Concorrência & Reputação',campos:[
+ {id:'m_concorrentes',label:'Quem são os principais concorrentes na região e em quais pontos eles são fortes?',tipo:'textarea'},
+ {id:'m_vantagem',label:'O que vocês fazem melhor do que eles?',tipo:'textarea'},
+ {id:'m_reputacao',label:'O que os clientes falam da loja quando vocês não estão presentes? E o que vocês gostariam que falassem?',tipo:'textarea'}
+ ]},
+ {titulo:'Presença Digital & Lançamento',campos:[
+ {id:'m_instagram',label:'Como está o Instagram da loja hoje?',tipo:'radio',opcoes:['Ativo, postamos com frequência','Parado há alguns meses','Quase nunca usamos','Ainda não temos']},
+ {id:'m_google',label:'Como está o perfil da loja no Google (Google Meu Negócio)?',tipo:'radio',opcoes:['Atualizado','Desatualizado (endereço, horário ou unidade errada)','Não sei','Não temos']},
+ {id:'m_lancamento',label:'Existe a ideia de um lançamento ou reinauguração da loja? Como vocês imaginam?',tipo:'textarea'},
+ {id:'m_expectativa',label:'O que vocês esperam ver mudar nos primeiros 90 dias de trabalho?',tipo:'textarea'}
  ]}
  ]}
 };
