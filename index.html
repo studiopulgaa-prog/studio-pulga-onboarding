@@ -916,8 +916,16 @@ function _uuid(){
  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(ch){var r=Math.random()*16|0;return (ch==='x'?r:(r&3|8)).toString(16);});
 }
 function _slug(s){return String(s||'arquivo').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9._-]+/g,'_').slice(-80)||'arquivo';}
-async function _retry(fn,n){var err;for(var i=0;i<n;i++){try{return await fn();}catch(e){err=e;await new Promise(function(r){setTimeout(r,900*(i+1));});}}throw err;}
+async function _retry(fn,n){var err;for(var i=0;i<n;i++){try{return await fn();}catch(e){if(e&&e.semRepetir)throw e;err=e;await new Promise(function(r){setTimeout(r,900*(i+1));});}}throw err;}
 
+// chamada ao servidor do envio; sessão inválida vira erro 'SESSAO' (não adianta repetir)
+async function _envioApi(corpo){
+ const r=await fetch('/api/envio',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corpo)});
+ let j=null; try{ j=await r.json(); }catch(e){}
+ if(r.status===401){ const e=new Error('SESSAO'); e.semRepetir=true; throw e; }
+ if(!r.ok||!j||!j.ok) throw new Error('envio '+r.status+' '+(j&&j.erro||''));
+ return j;
+}
 async function enviarFormulario(){
  const btn=document.getElementById('btnEnviar');
  if(btn.disabled) return;
@@ -929,12 +937,15 @@ async function enviarFormulario(){
  }
  btn.disabled=true;
  mostrarLoading(true);
- const id=_uuid();
+ let id='';
  try{
+  // 1) o servidor confere a sessão e libera os caminhos das imagens (1 hora)
+  const prep=await _envioApi({acao:'preparar',token:sessaoToken,arquivos:arquivos.map(function(f){return {nome:f.name};})});
+  id=prep.id;
   const imagens=[];
   for(let i=0;i<arquivos.length;i++){
    const f=arquivos[i];
-   const path=id+'/'+(i+1)+'-'+_slug(f.name);
+   const path=prep.paths[i];
    const tipo=f.type||'application/octet-stream';
    await _retry(async function(){
     const r=await fetch(SUPA+'/storage/v1/object/onboarding/'+path,{method:'POST',headers:{'apikey':ANON,'Authorization':'Bearer '+ANON,'Content-Type':tipo,'x-upsert':'false'},body:f});
@@ -942,13 +953,9 @@ async function enviarFormulario(){
    },3);
    imagens.push({path:path,nome:f.name,tipo:tipo,tamanho:f.size});
   }
-  const row={id:id,empresa:(respostas['nome_empresa']||'Cliente').trim()||'Cliente',nicho:NICHOS[nichoAtual].label,respostas:respostas,doc_html:gerarConteudo(),imagens:imagens};
-  await _retry(async function(){
-   const r=await fetch(SUPA+'/rest/v1/onboarding_envios',{method:'POST',headers:{'apikey':ANON,'Authorization':'Bearer '+ANON,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)});
-   if(!r.ok&&r.status!==409) throw new Error('registro '+r.status+' '+await r.text());
-  },3);
-  // senha temporária: marca como usada (o servidor sabe qual é pelo token; a fixa não muda nada)
-  if(sessaoToken){ const tk=sessaoToken; try{ await fetch('/api/senha',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acao:'usar',token:tk}),keepalive:true}); }catch(e){} }
+  // 2) o servidor grava o envio (e marca a senha temporária como usada)
+  const corpo={acao:'enviar',token:sessaoToken,id:id,empresa:(respostas['nome_empresa']||'Cliente').trim()||'Cliente',nicho:NICHOS[nichoAtual].label,respostas:respostas,doc_html:gerarConteudo(),imagens:imagens};
+  await _retry(function(){return _envioApi(corpo);},3);
   sessaoToken='';
   try{fetch('/api/sync-drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id}),keepalive:true}).catch(function(){});}catch(e){}
   if(window._limparSessao)window._limparSessao();
@@ -969,6 +976,15 @@ async function enviarFormulario(){
   mostrarLoading(false);
   btn.disabled=false;
   if(window._salvarSessao)window._salvarSessao();
+  if(e&&e.message==='SESSAO'){
+   // sessão vencida: pede a senha de novo; as respostas ficam salvas e voltam depois do login
+   if(window._salvarSessao)window._salvarSessao();
+   sessaoToken=''; nichoAtual='';
+   document.getElementById('formScreen').style.display='none';
+   document.getElementById('loginScreen').style.display='';
+   erroLogin('Seu acesso expirou. Digite a senha de novo para enviar (suas respostas continuam salvas).');
+   return;
+  }
   alert('Nao conseguimos enviar agora. Suas respostas continuam salvas neste aparelho. Verifique a internet e toque em Enviar novamente.');
  }
 }
