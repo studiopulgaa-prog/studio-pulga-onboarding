@@ -661,6 +661,15 @@ const NICHOS={
  ]}
 };
 
+// TEMPORÁRIO (11/12/2026, pedido do Isaque): no nicho Arquiteto(a) a pergunta esc1 (gestão de conteúdo / tráfego pago)
+// é trocada por este aviso do plano de captação, de marcação obrigatória. Demais nichos inalterados.
+// Para voltar: apagar ESC1_TEMP e o uso dele em camposBloco() e enviarFormulario().
+const ESC1_TEMP={'Arq03':{id:'esc1',label:'Sobre o seu plano: o serviço contratado é exclusivamente de captação de conteúdo — 3 vídeos de até 1 minuto ou 4 vídeos de até 30 segundos. Este plano não inclui relatório mensal, metas de crescimento do perfil nem compromisso com a geração de clientes pelo Instagram. Você continua contando com o nosso apoio pelo grupo, mas o foco do plano é a produção do conteúdo.',tipo:'radio',opcoes:['Li e estou de acordo'],obs:true}};
+function camposBloco(k){
+ const t=ESC1_TEMP[nichoAtual];
+ return (k==='b2'&&t)?B[k].campos.map(c=>c.id==='esc1'?t:c):B[k].campos;
+}
+
 // RENDER
 function renderForm(){
  const nicho=NICHOS[nichoAtual];
@@ -668,7 +677,7 @@ function renderForm(){
  ['b1','b2','b3'].forEach(k=>{
  const b=B[k];
  html+=`<div class="card"><div class="card-title">${b.titulo}</div>`;
- html+=renderCampos(b.campos);
+ html+=renderCampos(camposBloco(k));
  html+=`</div>`;
  });
  html+=`<div class="card"><div class="card-title">4 ~ Sobre o Negócio</div>`;
@@ -864,6 +873,11 @@ async function enviarFormulario(){
  const btn=document.getElementById('btnEnviar');
  if(btn.disabled) return;
  coletarRespostas();
+ if(ESC1_TEMP[nichoAtual]&&!respostas['esc1']){
+  alert('Para enviar, marque "Li e estou de acordo" no item "Sobre o seu plano" (Alinhamento de Escopo).');
+  const r=document.querySelector('input[name="esc1"]'); if(r) r.closest('.field').scrollIntoView({behavior:'smooth',block:'center'});
+  return;
+ }
  btn.disabled=true;
  mostrarLoading(true);
  const id=_uuid();
@@ -936,7 +950,7 @@ function gerarConteudo(){
   };
 
   bloco('1 ~ Informacoes Basicas',B.b1.campos);
-  bloco('2 ~ Alinhamento de Escopo',B.b2.campos);
+  bloco('2 ~ Alinhamento de Escopo',camposBloco('b2'));
   bloco('3 ~ Momento Atual e Visao',B.b3.campos);
 
   h+=`<h2>4 ~ Sobre o Negocio (${esc(nicho.label)})</h2>`;
