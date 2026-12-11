@@ -158,7 +158,7 @@ body{background:var(--bg);font-family:'Outfit',sans-serif;font-weight:500;color:
   
   window._salvarSessao=function(){
     if(!nichoAtual) return;
-    var d={nicho:nichoAtual,campos:{},radios:{},anivN:[],anivD:[],ts:Date.now()};
+    var d={nicho:nichoAtual,temp:senhaTemp||'',campos:{},radios:{},anivN:[],anivD:[],ts:Date.now()};
     document.querySelectorAll('#formConteudo input:not([type=radio]):not([type=file]):not([type=checkbox]),#formConteudo textarea').forEach(function(el){
       if(el.id) d.campos[el.id]=el.value;
     });
@@ -184,6 +184,7 @@ body{background:var(--bg);font-family:'Outfit',sans-serif;font-weight:500;color:
       if(!d||!d.nicho||!SENHAS[d.nicho]) return false;
       if(Date.now()-d.ts>14*86400000){localStorage.removeItem(SKEY);return false;}
       nichoAtual=d.nicho;
+      senhaTemp=typeof d.temp==='string'?d.temp:'';
       document.getElementById('loginScreen').style.display='none';
       var fs=document.getElementById('formScreen');
       fs.style.display='block';
@@ -230,8 +231,8 @@ body{background:var(--bg);font-family:'Outfit',sans-serif;font-weight:500;color:
  <div class="login-logo">STUDIO PULGA</div>
  <div class="login-sub">Digite a senha que recebeu para<br>acessar seu formulário.</div>
  <input class="inp" type="password" id="senhaInput" placeholder="••••••••••" autocomplete="off">
- <button class="btn-main" onclick="fazerLogin()">Acessar →</button>
- <div class="err" id="loginErro">Senha incorreta. Verifique e tente novamente.</div>
+ <button class="btn-main" id="btnLogin" onclick="fazerLogin()">Acessar →</button>
+ <div class="err" id="loginErro" role="alert">Senha incorreta. Verifique e tente novamente.</div>
  </div>
 </div>
 
@@ -282,6 +283,7 @@ const MAX_MB=10;
 const SENHAS={'Construtora00':'Construtora','Planejados01':'Loja de Planejados','Construcao02':'Loja de Revestimento','Arq03':'Arquiteto(a)','Eng04':'Engenharia','Pedras05':'Pedras Naturais','Materiais06':'Materiais para Construção'};
 
 let nichoAtual='',respostas={},arquivos=[],anivCount=1;
+let senhaTemp=''; // senha temporária do Studio OS (marcada como usada depois do envio)
 
 // Exemplos para tooltips ~ baseados no doc fictício
 const EXEMPLOS={
@@ -372,23 +374,55 @@ const EXEMPLOS={
 };
 
 // LOGIN
-function fazerLogin(){
- const s=document.getElementById('senhaInput').value.trim();
- if(SENHAS[s]){
- nichoAtual=s;
+// Senhas fixas por nicho: conferidas aqui (SENHAS). Senha temporária (gerada no Studio OS, 7 dias, 1 uso):
+// conferida no servidor (/api/senha), que devolve o nicho.
+const MSG_SENHA_ERRADA='Senha incorreta. Verifique e tente novamente.';
+const MSG_EXPIROU='Este acesso expirou. Peça um novo link ao Studio Pulga.';
+function _normNicho(t){return String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();}
+function _chaveDoNicho(j){
+ if(j.chave&&SENHAS[j.chave]) return j.chave;
+ const n=_normNicho(j.nicho);
+ return Object.keys(SENHAS).find(function(k){const l=_normNicho(SENHAS[k]);return l&&(n===l||n.indexOf(l)===0);})||'';
+}
+function abrirFormulario(chave){
+ nichoAtual=chave;
  document.getElementById('loginErro').style.display='none';
  document.getElementById('loginScreen').style.display='none';
  const fs=document.getElementById('formScreen');
  fs.style.display='block';
- document.getElementById('topoNicho').textContent=SENHAS[s];
- document.getElementById('heroNicho').textContent=SENHAS[s];
+ document.getElementById('topoNicho').textContent=SENHAS[chave];
+ document.getElementById('heroNicho').textContent=SENHAS[chave];
  renderForm();
  setTimeout(()=>{ fs.classList.add('show'); observarCards(); },50);
- } else {
- document.getElementById('loginErro').style.display='block';
+}
+function erroLogin(msg){
+ const e=document.getElementById('loginErro');
+ e.textContent=msg; e.style.display='block';
  document.getElementById('senhaInput').style.animation='none';
  setTimeout(()=>document.getElementById('senhaInput').style.animation='',100);
+}
+async function fazerLogin(){
+ const s=document.getElementById('senhaInput').value.trim();
+ if(SENHAS[s]){ senhaTemp=''; abrirFormulario(s); return; }
+ if(!/^[A-Za-z0-9]{4,60}$/.test(s)){ erroLogin(MSG_SENHA_ERRADA); return; }
+ const btn=document.getElementById('btnLogin');
+ if(btn.disabled) return;
+ btn.disabled=true; const txt=btn.textContent; btn.textContent='Conferindo…';
+ const senha=/^[A-Za-z0-9]{6}$/.test(s)?s.toUpperCase():s; // as temporárias são sempre maiúsculas
+ let j=null;
+ try{
+  const r=await fetch('/api/senha',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acao:'validar',senha:senha})});
+  j=await r.json();
+ }catch(e){ j=null; }
+ btn.disabled=false; btn.textContent=txt;
+ if(j&&j.ok){
+  const chave=_chaveDoNicho(j);
+  if(!chave){ erroLogin(MSG_SENHA_ERRADA); return; }
+  senhaTemp=senha; abrirFormulario(chave); return;
  }
+ if(j&&j.motivo==='expirada'){ erroLogin(MSG_EXPIROU); return; }
+ if(!j){ erroLogin('Não conseguimos conferir a senha agora. Verifique a internet e tente de novo.'); return; }
+ erroLogin(MSG_SENHA_ERRADA);
 }
 document.getElementById('senhaInput').addEventListener('keydown',e=>{if(e.key==='Enter')fazerLogin();});
 
@@ -898,6 +932,8 @@ async function enviarFormulario(){
    const r=await fetch(SUPA+'/rest/v1/onboarding_envios',{method:'POST',headers:{'apikey':ANON,'Authorization':'Bearer '+ANON,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)});
    if(!r.ok&&r.status!==409) throw new Error('registro '+r.status+' '+await r.text());
   },3);
+  if(senhaTemp){ const st=senhaTemp; try{ await fetch('/api/senha',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acao:'usar',senha:st}),keepalive:true}); }catch(e){} }
+  senhaTemp='';
   try{fetch('/api/sync-drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id}),keepalive:true}).catch(function(){});}catch(e){}
   if(window._limparSessao)window._limparSessao();
   nichoAtual='';
