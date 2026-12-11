@@ -1,8 +1,8 @@
-const { rpc, syncEnvio, accessToken, SUPA, ADMIN_SENHA } = require('../lib/drive');
+const { rpc, syncEnvio, accessToken, SUPA, senhaAdminOk } = require('../lib/drive');
 module.exports = async (req, res) => {
   if (req.method !== 'POST') return res.status(405).json({ ok: false });
   const b = req.body || {};
-  if (b.senha !== ADMIN_SENHA) return res.status(401).json({ ok: false, erro: 'senha' });
+  if (!senhaAdminOk(b.senha)) return res.status(401).json({ ok: false, erro: 'senha' });
   try {
     if (b.acao === 'listar') {
       const rows = await rpc('sp_envios_listar', {});

@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { rpc, CLIENT_ID, CLIENT_SECRET, REDIRECT_URI, ADMIN_SENHA, SECRET, syncEnvio } = require('../lib/drive');
+const { rpc, CLIENT_ID, CLIENT_SECRET, REDIRECT_URI, senhaAdminOk, SECRET, syncEnvio } = require('../lib/drive');
 const page = (t, m) => `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t}</title></head>
 <body style="font-family:Arial,sans-serif;background:#F4EADD;color:#6E2C14;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;text-align:center;padding:24px"><div><h1 style="letter-spacing:.04em">STUDIO PULGA</h1><p style="font-size:18px">${m}</p><p><a style="color:#6E2C14" href="/admin">Ir para o painel</a></p></div></body></html>`;
 module.exports = async (req, res) => {
@@ -26,7 +26,7 @@ module.exports = async (req, res) => {
     let n = 0; for (const row of rows.filter(x => x.drive_status !== 'ok')) { const s = await syncEnvio(row.id); if (s.ok) n++; }
     return res.status(200).send(page('Drive conectado', `Conectado com a conta <b>${email}</b>. ${n} envio(s) pendente(s) foram enviados para a pasta "Formularios Clientes Studio" na raiz do Drive dessa conta.`));
   }
-  if (q.senha === ADMIN_SENHA) {
+  if (senhaAdminOk(q.senha)) {
     const p = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: REDIRECT_URI, response_type: 'code', scope: 'https://www.googleapis.com/auth/drive.file email', access_type: 'offline', prompt: 'consent', state });
     res.writeHead(302, { Location: 'https://accounts.google.com/o/oauth2/v2/auth?' + p.toString() }); return res.end();
   }

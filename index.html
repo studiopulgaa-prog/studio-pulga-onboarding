@@ -156,9 +156,10 @@ body{background:var(--bg);font-family:'Outfit',sans-serif;font-weight:500;color:
 (function(){
   var SKEY='sp_form_v1';
   
+  // sessão salva no aparelho: nicho (id do formulário) + token assinado pelo servidor + respostas. Nunca a senha.
   window._salvarSessao=function(){
     if(!nichoAtual) return;
-    var d={nicho:nichoAtual,temp:senhaTemp||'',campos:{},radios:{},anivN:[],anivD:[],ts:Date.now()};
+    var d={nicho:nichoAtual,token:sessaoToken||'',campos:{},radios:{},anivN:[],anivD:[],ts:Date.now()};
     document.querySelectorAll('#formConteudo input:not([type=radio]):not([type=file]):not([type=checkbox]),#formConteudo textarea').forEach(function(el){
       if(el.id) d.campos[el.id]=el.value;
     });
@@ -171,47 +172,55 @@ body{background:var(--bg);font-family:'Outfit',sans-serif;font-weight:500;color:
     try{localStorage.setItem(SKEY,JSON.stringify(d));}catch(e){}
   };
 
-  window._restaurarSessao=function(){
+  // lê a sessão salva (inclusive a de versões antigas, sem token: aí pede a senha de novo e mantém as respostas)
+  window._lerSessao=function(){
     try{
       var raw=localStorage.getItem(SKEY)||sessionStorage.getItem(SKEY);
       if(!raw){
-        // Recupera respostas de tentativas antigas (versao com login Google)
         var oldR=localStorage.getItem('sp_form_respostas'), oldN=localStorage.getItem('sp_form_nicho');
-        if(oldR&&oldN){ try{var o=JSON.parse(oldR); raw=JSON.stringify({nicho:oldN,campos:o,radios:o,anivN:[],anivD:[],anivExtra:0,ts:Date.now()});}catch(e){} }
+        if(oldR&&oldN){ try{var o=JSON.parse(oldR); raw=JSON.stringify({campos:o,radios:o,anivN:[],anivD:[],anivExtra:0,ts:Date.now()});}catch(e){} }
       }
-      if(!raw) return false;
+      if(!raw) return null;
       var d=JSON.parse(raw);
-      if(!d||!d.nicho||!SENHAS[d.nicho]) return false;
-      if(Date.now()-d.ts>14*86400000){localStorage.removeItem(SKEY);return false;}
-      nichoAtual=d.nicho;
-      senhaTemp=typeof d.temp==='string'?d.temp:'';
-      document.getElementById('loginScreen').style.display='none';
-      var fs=document.getElementById('formScreen');
-      fs.style.display='block';
-      document.getElementById('topoNicho').textContent=SENHAS[nichoAtual];
-      document.getElementById('heroNicho').textContent=SENHAS[nichoAtual];
-      renderForm();
-      setTimeout(function(){
-        fs.classList.add('show');
-        observarCards();
-        for(var i=0;i<(d.anivExtra||0);i++) addAniversario();
-        Object.keys(d.campos||{}).forEach(function(id){
-          var el=document.getElementById(id);
-          if(el) el.value=d.campos[id];
-        });
-        var nomes=document.querySelectorAll('.aniv-nome');
-        var datas=document.querySelectorAll('.aniv-data');
-        (d.anivN||[]).forEach(function(v,i){if(nomes[i])nomes[i].value=v;});
-        (d.anivD||[]).forEach(function(v,i){if(datas[i])datas[i].value=v;});
-        Object.keys(d.radios||{}).forEach(function(name){
-          var val=d.radios[name];
-          var inp=document.querySelector('input[name="'+name+'"][value="'+val+'"]');
-          if(inp){inp.checked=true;inp.closest('.radio-opt').classList.add('sel');}
-        });
-        atualizarProgresso();
-      },150);
-      return true;
-    }catch(e){return false;}
+      if(!d||typeof d!=='object') return null;
+      if(Date.now()-(d.ts||0)>14*86400000){localStorage.removeItem(SKEY);return null;}
+      if(!d.token){ d.token=''; d.nicho=''; delete d.temp; }   // formato antigo: não reaproveita o identificador
+      return d;
+    }catch(e){return null;}
+  };
+
+  // preenche o formulário já aberto com as respostas salvas
+  window._aplicarSessao=function(d){
+    setTimeout(function(){
+      for(var i=0;i<(d.anivExtra||0);i++) addAniversario();
+      Object.keys(d.campos||{}).forEach(function(id){
+        var el=document.getElementById(id);
+        if(el&&el.type!=='file'&&el.type!=='radio'&&el.type!=='checkbox'&&typeof d.campos[id]==='string') el.value=d.campos[id];
+      });
+      var nomes=document.querySelectorAll('.aniv-nome');
+      var datas=document.querySelectorAll('.aniv-data');
+      (d.anivN||[]).forEach(function(v,i){if(nomes[i])nomes[i].value=v;});
+      (d.anivD||[]).forEach(function(v,i){if(datas[i])datas[i].value=v;});
+      Object.keys(d.radios||{}).forEach(function(name){
+        var val=d.radios[name];
+        var inp=[...document.querySelectorAll('#formConteudo input[type=radio]')].find(function(x){return x.name===name&&x.value===val;});
+        if(inp){inp.checked=true;inp.closest('.radio-opt').classList.add('sel');}
+      });
+      atualizarProgresso();
+    },150);
+  };
+
+  // ao abrir o site: se há sessão com token válido, volta direto para o formulário
+  window._restaurarSessao=async function(){
+    var d=window._lerSessao();
+    if(!d||!d.token||!NICHOS[d.nicho]) return false;
+    var r=null;
+    try{ r=await fetch('/api/senha',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acao:'sessao',token:d.token})}).then(function(x){return x.json();}); }catch(e){ r=null; }
+    if(r&&(!r.ok||nichoPorNome(r.nicho)!==d.nicho)) return false;   // sessão inválida/vencida: pede a senha (respostas ficam guardadas)
+    sessaoToken=d.token;                                                // sem internet: segue com a sessão salva
+    abrirFormulario(d.nicho);
+    window._aplicarSessao(d);
+    return true;
   };
 
   window._limparSessao=function(){
@@ -280,10 +289,9 @@ const ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI
 const MAX_FILES=4;
 const MAX_MB=10;
 
-const SENHAS={'Construtora00':'Construtora','Planejados01':'Loja de Planejados','Construcao02':'Loja de Revestimento','Arq03':'Arquiteto(a)','Eng04':'Engenharia','Pedras05':'Pedras Naturais','Materiais06':'Materiais para Construção'};
 
 let nichoAtual='',respostas={},arquivos=[],anivCount=1;
-let senhaTemp=''; // senha temporária do Studio OS (marcada como usada depois do envio)
+let sessaoToken=''; // token assinado pelo servidor (nicho + validade; a senha não fica no aparelho)
 
 // Exemplos para tooltips ~ baseados no doc fictício
 const EXEMPLOS={
@@ -374,24 +382,26 @@ const EXEMPLOS={
 };
 
 // LOGIN
-// Senhas fixas por nicho: conferidas aqui (SENHAS). Senha temporária (gerada no Studio OS, 7 dias, 1 uso):
-// conferida no servidor (/api/senha), que devolve o nicho.
+// Toda senha (fixa do nicho ou temporária do Studio OS) é conferida no servidor (/api/senha). O site não guarda senhas.
+// A sessão fica identificada pelo nicho + token assinado pelo servidor.
 const MSG_SENHA_ERRADA='Senha incorreta. Verifique e tente novamente.';
 const MSG_EXPIROU='Este acesso expirou. Peça um novo link ao Studio Pulga.';
+const MSG_SEM_REDE='Não conseguimos conferir a senha agora. Verifique a internet e tente de novo.';
 function _normNicho(t){return String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();}
-function _chaveDoNicho(j){
- if(j.chave&&SENHAS[j.chave]) return j.chave;
- const n=_normNicho(j.nicho);
- return Object.keys(SENHAS).find(function(k){const l=_normNicho(SENHAS[k]);return l&&(n===l||n.indexOf(l)===0);})||'';
+// nome do nicho vindo do banco (ex.: "Materiais para Construção (H2OBRA)") → id do formulário (ex.: "materiais")
+function nichoPorNome(nome){
+ const n=_normNicho(nome);
+ return Object.keys(NICHOS).find(function(k){const l=_normNicho(NICHOS[k].label);return l&&(n===l||n.indexOf(l)===0);})||'';
 }
-function abrirFormulario(chave){
- nichoAtual=chave;
+function _api(corpo){return fetch('/api/senha',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corpo)}).then(function(r){return r.json();});}
+function abrirFormulario(id){
+ nichoAtual=id;
  document.getElementById('loginErro').style.display='none';
  document.getElementById('loginScreen').style.display='none';
  const fs=document.getElementById('formScreen');
  fs.style.display='block';
- document.getElementById('topoNicho').textContent=SENHAS[chave];
- document.getElementById('heroNicho').textContent=SENHAS[chave];
+ document.getElementById('topoNicho').textContent=NICHOS[id].label;
+ document.getElementById('heroNicho').textContent=NICHOS[id].label;
  renderForm();
  setTimeout(()=>{ fs.classList.add('show'); observarCards(); },50);
 }
@@ -403,25 +413,30 @@ function erroLogin(msg){
 }
 async function fazerLogin(){
  const s=document.getElementById('senhaInput').value.trim();
- if(SENHAS[s]){ senhaTemp=''; abrirFormulario(s); return; }
  if(!/^[A-Za-z0-9]{4,60}$/.test(s)){ erroLogin(MSG_SENHA_ERRADA); return; }
  const btn=document.getElementById('btnLogin');
  if(btn.disabled) return;
  btn.disabled=true; const txt=btn.textContent; btn.textContent='Conferindo…';
- const senha=/^[A-Za-z0-9]{6}$/.test(s)?s.toUpperCase():s; // as temporárias são sempre maiúsculas
  let j=null;
  try{
-  const r=await fetch('/api/senha',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acao:'validar',senha:senha})});
-  j=await r.json();
+  j=await _api({acao:'validar',senha:s});
+  // as temporárias são sempre maiúsculas: tenta de novo se digitou minúscula
+  if(j&&!j.ok&&!j.motivo&&!j.indisponivel&&/^[A-Za-z0-9]{6}$/.test(s)&&s!==s.toUpperCase()) j=await _api({acao:'validar',senha:s.toUpperCase()});
  }catch(e){ j=null; }
  btn.disabled=false; btn.textContent=txt;
- if(j&&j.ok){
-  const chave=_chaveDoNicho(j);
-  if(!chave){ erroLogin(MSG_SENHA_ERRADA); return; }
-  senhaTemp=senha; abrirFormulario(chave); return;
+ if(j&&j.ok&&j.token){
+  const id=nichoPorNome(j.nicho);
+  if(!id){ erroLogin(MSG_SENHA_ERRADA); return; }
+  sessaoToken=j.token;
+  document.getElementById('senhaInput').value='';
+  const salvo=window._lerSessao?window._lerSessao():null;
+  abrirFormulario(id);
+  // respostas salvas neste aparelho (sessão antiga ou do mesmo nicho) continuam
+  if(salvo&&(!salvo.token||salvo.nicho===id)&&window._aplicarSessao) window._aplicarSessao(salvo);
+  return;
  }
  if(j&&j.motivo==='expirada'){ erroLogin(MSG_EXPIROU); return; }
- if(!j){ erroLogin('Não conseguimos conferir a senha agora. Verifique a internet e tente de novo.'); return; }
+ if(!j||j.indisponivel){ erroLogin(MSG_SEM_REDE); return; }
  erroLogin(MSG_SENHA_ERRADA);
 }
 document.getElementById('senhaInput').addEventListener('keydown',e=>{if(e.key==='Enter')fazerLogin();});
@@ -484,7 +499,7 @@ const B={
 };
 
 const NICHOS={
- 'Construtora00':{label:'Construtora',secoes:[
+ 'construtora':{label:'Construtora',secoes:[
  {titulo:'História & Posicionamento',campos:[
  {id:'n_historia',label:'Como a construtora surgiu? ',tipo:'textarea'},
  {id:'n_posicionamento',label:'Como você posiciona a construtora hoje?',tipo:'textarea'},
@@ -506,7 +521,7 @@ const NICHOS={
  {id:'n_vantagem',label:'O que vocês fazem melhor do que eles?',tipo:'textarea'}
  ]}
  ]},
- 'Planejados01':{label:'Loja de Planejados',secoes:[
+ 'planejados':{label:'Loja de Planejados',secoes:[
  {titulo:'História & Posicionamento',campos:[
  {id:'n_historia',label:'Como a loja surgiu? O que motivou entrar nesse mercado? ',tipo:'textarea'},
  {id:'n_posicionamento',label:'Como você posiciona a loja hoje?',tipo:'textarea'},
@@ -533,7 +548,7 @@ const NICHOS={
  {id:'n_vantagem',label:'O que vocês fazem melhor?',tipo:'textarea'}
  ]}
  ]},
- 'Construcao02':{label:'Loja de Revestimento',secoes:[
+ 'revestimento':{label:'Loja de Revestimento',secoes:[
  {titulo:'História & Posicionamento',campos:[
  {id:'n_historia',label:'Como a loja surgiu? O que te trouxe para esse mercado? ',tipo:'textarea'},
  {id:'n_posicionamento',label:'Como você posiciona a loja?',tipo:'textarea'},
@@ -559,7 +574,7 @@ const NICHOS={
  {id:'n_vantagem',label:'O que vocês fazem melhor?',tipo:'textarea'}
  ]}
  ]},
- 'Arq03':{label:'Arquiteto(a)',secoes:[
+ 'arquiteto':{label:'Arquiteto(a)',secoes:[
  {titulo:'História & Posicionamento',campos:[
  {id:'n_historia',label:'Como seu escritório surgiu? O que te levou a ser arquiteto(a)? ',tipo:'textarea'},
  {id:'n_posicionamento',label:'Como você se posiciona no mercado hoje?',tipo:'textarea'},
@@ -582,7 +597,7 @@ const NICHOS={
  {id:'n_vantagem',label:'O que você faz melhor ou diferente deles?',tipo:'textarea'}
  ]}
  ]},
- 'Eng04':{label:'Engenharia',secoes:[
+ 'engenharia':{label:'Engenharia',secoes:[
  {titulo:'História & Posicionamento',campos:[
  {id:'n_historia',label:'Como o escritório/empresa surgiu? ',tipo:'textarea'},
  {id:'n_posicionamento',label:'Como vocês se posicionam no mercado?',tipo:'textarea'},
@@ -604,7 +619,7 @@ const NICHOS={
  {id:'n_vantagem',label:'O que vocês fazem melhor?',tipo:'textarea'}
  ]}
  ]},
- 'Pedras05':{label:'Pedras Naturais',secoes:[
+ 'pedras':{label:'Pedras Naturais',secoes:[
  {titulo:'História & Essência',campos:[
  {id:'p_historia',label:'Conte a sua história: de onde você vem, o que te aproximou da pedra e o que te fez transformar isso em negócio.',tipo:'textarea'},
  {id:'p_cultura',label:'Sua origem e sua cultura influenciam a forma como você enxerga, escolhe e apresenta as pedras? Como?',tipo:'textarea'},
@@ -648,7 +663,7 @@ const NICHOS={
  {id:'p_reputacao',label:'O que um arquiteto ou cliente diz sobre você quando você não está na sala? E o que você gostaria que dissesse?',tipo:'textarea'}
  ]}
  ]},
- 'Materiais06':{label:'Materiais para Construção',secoes:[
+ 'materiais':{label:'Materiais para Construção',secoes:[
  {titulo:'Unidades & Funcionamento',campos:[
  {id:'m_unidades',label:'Quais unidades estão funcionando hoje? Informe endereço, telefone/WhatsApp e cidade de cada uma.',tipo:'textarea'},
  {id:'m_fechada',label:'Alguma unidade que aparece no site, no Google ou nas redes já fechou? Qual? (queremos corrigir isso)',tipo:'textarea'},
@@ -698,7 +713,7 @@ const NICHOS={
 // TEMPORÁRIO (11/12/2026, pedido do Isaque): no nicho Arquiteto(a) a pergunta esc1 (gestão de conteúdo / tráfego pago)
 // é trocada por este aviso do plano de captação, de marcação obrigatória. Demais nichos inalterados.
 // Para voltar: apagar ESC1_TEMP e o uso dele em camposBloco() e enviarFormulario().
-const ESC1_TEMP={'Arq03':{id:'esc1',label:'Sobre o seu plano: o serviço contratado é exclusivamente de captação de conteúdo ~ 3 vídeos de até 1 minuto ou 4 vídeos de até 30 segundos. Este plano não inclui relatório mensal, metas de crescimento do perfil nem compromisso com a geração de clientes pelo Instagram. Você continua contando com o nosso apoio pelo grupo, mas o foco do plano é a produção do conteúdo.',tipo:'radio',opcoes:['Li e estou de acordo'],obs:true}};
+const ESC1_TEMP={'arquiteto':{id:'esc1',label:'Sobre o seu plano: o serviço contratado é exclusivamente de captação de conteúdo ~ 3 vídeos de até 1 minuto ou 4 vídeos de até 30 segundos. Este plano não inclui relatório mensal, metas de crescimento do perfil nem compromisso com a geração de clientes pelo Instagram. Você continua contando com o nosso apoio pelo grupo, mas o foco do plano é a produção do conteúdo.',tipo:'radio',opcoes:['Li e estou de acordo'],obs:true}};
 function camposBloco(k){
  const t=ESC1_TEMP[nichoAtual];
  return (k==='b2'&&t)?B[k].campos.map(c=>c.id==='esc1'?t:c):B[k].campos;
@@ -932,8 +947,9 @@ async function enviarFormulario(){
    const r=await fetch(SUPA+'/rest/v1/onboarding_envios',{method:'POST',headers:{'apikey':ANON,'Authorization':'Bearer '+ANON,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)});
    if(!r.ok&&r.status!==409) throw new Error('registro '+r.status+' '+await r.text());
   },3);
-  if(senhaTemp){ const st=senhaTemp; try{ await fetch('/api/senha',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acao:'usar',senha:st}),keepalive:true}); }catch(e){} }
-  senhaTemp='';
+  // senha temporária: marca como usada (o servidor sabe qual é pelo token; a fixa não muda nada)
+  if(sessaoToken){ const tk=sessaoToken; try{ await fetch('/api/senha',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acao:'usar',token:tk}),keepalive:true}); }catch(e){} }
+  sessaoToken='';
   try{fetch('/api/sync-drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id}),keepalive:true}).catch(function(){});}catch(e){}
   if(window._limparSessao)window._limparSessao();
   nichoAtual='';
